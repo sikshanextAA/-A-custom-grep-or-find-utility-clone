@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>Find in Files</title>
+    <style>
+        body { font-family: sans-serif; background-color: #f0f2f5; margin: 20px; }
+        .container { max-width: 900px; margin: auto; background: white; padding: 25px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .search-controls { display: flex; gap: 10px; margin-bottom: 20px; align-items: center; }
+        #search-input { flex-grow: 1; padding: 10px; font-size: 1em; border-radius: 4px; border: 1px solid #ccc; }
+        .results-area { background-color: #2d2d2d; color: #f0f0f0; font-family: monospace; padding: 15px; border-radius: 5px; min-height: 300px; max-height: 500px; overflow-y: auto; }
+        .result-entry { margin-bottom: 10px; }
+        .filename { color: #50fa7b; font-weight: bold; }
+        .line-number { color: #8be9fd; margin-right: 10px; }
+        .match-highlight { background-color: #f1fa8c; color: #2d2d2d; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Search in Uploaded Files</h2>
+
+    <div class="search-controls">
+        <input type="file" id="file-uploader" multiple>
+        <input type="text" id="search-input" placeholder="Search for text...">
+        <label><input type="checkbox" id="case-insensitive"> Case-Insensitive</label>
+    </div>
+
+    <div class="results-area" id="results-area">
+        <p>Upload files and type a search term to begin...</p>
+    </div>
+</div>
+
+<script>
+    const fileUploader = document.getElementById('file-uploader');
+    const searchInput = document.getElementById('search-input');
+    const caseInsensitiveCheckbox = document.getElementById('case-insensitive');
+    const resultsArea = document.getElementById('results-area');
+
+    let fileContents = []; // Array to store { name: '...', content: '...' }
+
+    fileUploader.addEventListener('change', async (event) => {
+        const files = event.target.files;
+        fileContents = []; // Clear previous files
+
+        // Use Promise.all to read all files asynchronously
+        await Promise.all([...files].map(file => {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    fileContents.push({ name: file.name, content: reader.result });
+                    resolve();
+                };
+                reader.onerror = reject;
+                reader.readAsText(file);
+            });
+        }));
+        
+        console.log(`Loaded ${fileContents.length} files.`);
+        performSearch(); // Perform a search immediately after loading
+    });
+
+    function performSearch() {
+        const query = searchInput.value;
+        const isCaseInsensitive = caseInsensitiveCheckbox.checked;
+
+        if (!query || fileContents.length === 0) {
+            resultsArea.innerHTML = fileContents.length > 0
+                ? '<p>Enter a search term.</p>'
+                : '<p>Upload files to begin.</p>';
+            return;
+        }
+
+        resultsArea.innerHTML = ''; // Clear results
+        let matchFound = false;
+
+        fileContents.forEach(file => {
+            const lines = file.content.split('\n');
+            lines.forEach((line, index) => {
+                const lineNum = index + 1;
+                
+                const queryToUse = isCaseInsensitive ? query.toLowerCase() : query;
+                const lineToSearch = isCaseInsensitive ? line.toLowerCase() : line;
+
+                if (lineToSearch.includes(queryToUse)) {
+                    matchFound = true;
+                    // Highlight the match
+                    const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), isCaseInsensitive ? 'gi' : 'g');
+                    const highlightedLine = line.replace(regex, (match) => `<span class="match-highlight">${match}</span>`);
+
+                    const resultEntry = document.createElement('div');
+                    resultEntry.className = 'result-entry';
+                    resultEntry.innerHTML = `
+                        <div><span class="filename">${file.name}</span></div>
+                        <div><span class="line-number">${lineNum}:</span><span>${highlightedLine}</span></div>
+                    `;
+                    resultsArea.appendChild(resultEntry);
+                }
+            });
+        });
+
+        if (!matchFound) {
+            resultsArea.innerHTML = `<p>No matches found for "${query}".</p>`;
+        }
+    }
+
+    searchInput.addEventListener('input', performSearch);
+    caseInsensitiveCheckbox.addEventListener('change', performSearch);
+</script>
+
+</body>
+</html>
